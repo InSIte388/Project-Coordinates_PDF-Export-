@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BIM Coordinate Audit - Multi-Project</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .svg-icon {
+            width: 20px;
+            height: 20px;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+    </style>
+    <!-- SheetJS (XLSX) CDN -->
+    <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+    <!-- Chart.js CDN for Donut Chart -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chart.js Datalabels Plugin CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <!-- jsPDF CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- html2canvas CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+<body class="min-h-screen bg-gray-50 py-8 px-4">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">BIM Coordinate Audit</h1>
+            <p class="text-gray-600">Compare project coordinates against the Building Execution Plan (BEP).</p>
+        </div>
+
+        <!-- Tolerance Setup -->
+        <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Audit Settings</h2>
+            <div class="mb-4">
+                <label for="tolerance" class="block text-sm font-medium text-gray-700 mb-2">Tolerance (±)</label>
+                <input
+                    type="number"
+                    step="0.001"
+                    id="tolerance"
+                    value="0.001"
+                    class="w-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="0.001"
+                />
+                <span class="text-sm text-gray-500 ml-2">Acceptable deviation range</span>
+            </div>
+            <div class="text-sm text-red-500 hidden" id="errorDiv"></div>
+        </div>
+
+        <!-- File Uploads -->
+        <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Upload Coordinate Files</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Project Coordinates Upload -->
+                <div>
+                    <h3 class="font-medium text-gray-700 mb-2">Project Coordinates File</h3>
+                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mx-auto text-gray-400 mb-4"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" x2="16" y1="13" y2="13"/><line x1="8" x2="16" y1="17" y2="17"/><line x1="10" x2="14" y1="9" y2="9"/></svg>
+                        <input
+                            id="projectsFileInput"
+                            type="file"
+                            accept=".xlsx,.xls"
+                            class="hidden"
+                        />
+                        <label
+                            for="projectsFileInput"
+                            class="cursor-pointer inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon mr-2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                            Browse Project File
+                        </label>
+                        <p id="projectsFileName" class="mt-2 text-sm text-gray-600 hidden"></p>
+                    </div>
+                </div>
+
+                <!-- BEP Coordinates Upload -->
+                <div>
+                    <h3 class="font-medium text-gray-700 mb-2">BEP Coordinates File</h3>
+                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mx-auto text-gray-400 mb-4"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" x2="16" y1="13" y2="13"/><line x1="8" x2="16" y1="17" y2="17"/><line x1="10" x2="14" y1="9" y2="9"/></svg>
+                        <input
+                            id="bepFileInput"
+                            type="file"
+                            accept=".xlsx,.xls"
+                            class="hidden"
+                        />
+                        <label
+                            for="bepFileInput"
+                            class="cursor-pointer inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon mr-2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                            Browse BEP File
+                        </label>
+                        <p id="bepFileName" class="mt-2 text-sm text-gray-600 hidden"></p>
+                    </div>
+                </div>
+            </div>
+            <p id="processingMessage" class="mt-4 text-center text-sm text-blue-600 hidden">Processing files...</p>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+            <div class="flex flex-wrap gap-4">
+                <button
+                    id="runAuditBtn"
+                    class="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+                >
+                    Run Coordinate Audit
+                </button>
+                <button
+                    id="exportResultsBtn"
+                    class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center hidden"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon mr-2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                    Export Results
+                </button>
+                <button
+                    id="exportPdfBtn"
+                    class="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center hidden"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon mr-2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="12" x2="12" y1="17" y2="17"/><line x1="12" x2="12" y1="13" y2="13"/><line x1="8" x2="16" y1="15" y2="15"/></svg>
+                    Export to PDF
+                </button>
+                <button
+                    id="clearAllBtn"
+                    class="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors flex items-center"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon mr-2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                    Clear All
+                </button>
+            </div>
+        </div>
+
+        <!-- Results Summary -->
+        <div id="summarySection" class="bg-white rounded-lg shadow-lg p-6 mb-6 hidden">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Audit Summary</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                <!-- Summary Stats -->
+                <div>
+                    <div class="bg-blue-50 p-4 rounded-lg mb-2">
+                        <div id="totalProjects" class="text-2xl font-bold text-blue-600">0</div>
+                        <div class="text-sm text-gray-600">Total Projects Audited</div>
+                    </div>
+                    <div class="bg-green-50 p-4 rounded-lg mb-2">
+                        <div id="passingProjects" class="text-2xl font-bold text-green-600">0</div>
+                        <div class="text-sm text-gray-600">Projects Passed</div>
+                    </div>
+                    <div class="bg-red-50 p-4 rounded-lg">
+                        <div id="failingProjects" class="text-2xl font-bold text-red-600">0</div>
+                        <div class="text-sm text-gray-600">Projects Failed</div>
+                    </div>
+                </div>
+                <!-- Donut Chart -->
+                <div class="col-span-2">
+                    <canvas id="auditChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detailed Results -->
+        <div id="detailedResultsSection" class="bg-white rounded-lg shadow-lg p-6 hidden">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Detailed Audit Results</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full table-auto">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-r border-gray-300">Project Name</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700">Project X</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700">BEP X</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-r border-gray-300">X Match</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 bg-gray-100 border-l border-gray-300">Project Y</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 bg-gray-100">BEP Y</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 bg-gray-100 border-r border-gray-300">Y Match</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 bg-gray-50 border-l border-gray-300">Project Z</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 bg-gray-50">BEP Z</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 bg-gray-50 border-r border-gray-300">Z Match</th>
+                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-700">Overall Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="auditResultsTableBody" class="divide-y divide-gray-200">
+                        <!-- Results will be injected here by JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Register the datalabels plugin globally.
+        Chart.register(ChartDataLabels);
+
+        let projectsData = [];
+        let bepData = [];
+        let auditResults = [];
+        let auditChart; // To hold the chart instance
+
+        const projectsFileInput = document.getElementById('projectsFileInput');
+        const bepFileInput = document.getElementById('bepFileInput');
+        const projectsFileName = document.getElementById('projectsFileName');
+        const bepFileName = document.getElementById('bepFileName');
+        const processingMessage = document.getElementById('processingMessage');
+        const runAuditBtn = document.getElementById('runAuditBtn');
+        const exportResultsBtn = document.getElementById('exportResultsBtn');
+        const exportPdfBtn = document.getElementById('exportPdfBtn'); // New PDF export button
+        const clearAllBtn = document.getElementById('clearAllBtn');
+        const toleranceInput = document.getElementById('tolerance');
+        const errorDiv = document.getElementById('errorDiv');
+
+        const summarySection = document.getElementById('summarySection');
+        const totalProjectsDiv = document.getElementById('totalProjects');
+        const passingProjectsDiv = document.getElementById('passingProjects');
+        const failingProjectsDiv = document.getElementById('failingProjects');
+        const detailedResultsSection = document.getElementById('detailedResultsSection');
+        const auditResultsTableBody = document.getElementById('auditResultsTableBody');
+        const auditChartCanvas = document.getElementById('auditChart');
+
+        // SVG strings for the icons
+        const checkCircleSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" class="svg-icon"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>`;
+        const xCircleSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" class="svg-icon"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`;
+
+        // Helper function to robustly get coordinate values
+        function getCoordinateValue(row, key) {
+            const possibleKeys = [key, key.toLowerCase(), `${key} Coordinate`, `${key}_coord`, `${key}_Coordinate`];
+            for (const k of possibleKeys) {
+                if (row.hasOwnProperty(k)) {
+                    const value = row[k];
+                    // Handle empty string, null, undefined as 0
+                    if (value === '' || value === null || value === undefined) {
+                        return 0;
+                    }
+                    const parsed = parseFloat(value);
+                    // If parsing to NaN, check if the original string was '0'
+                    if (isNaN(parsed) && String(value).trim() === '0') {
+                        return 0;
+                    }
+                    return parsed;
+                }
+            }
+            return NaN; // Return NaN if key not found or value is genuinely unparseable
+        }
+
+        async function processFile(file, dataVar, nameElem) {
+            if (!file) return;
+
+            nameElem.textContent = `Uploaded: ${file.name}`;
+            nameElem.classList.remove('hidden');
+            processingMessage.classList.remove('hidden');
+            runAuditBtn.disabled = true;
+
+            try {
+                const data = await file.arrayBuffer();
+                const workbook = XLSX.read(data);
+                const sheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[sheetName];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet);
+                
+                // Assign to the correct variable
+                if (nameElem.id === 'projectsFileName') {
+                    projectsData = jsonData;
+                } else {
+                    bepData = jsonData;
+                }
+                
+                nameElem.textContent += ` (${jsonData.length} rows)`;
+            } catch (error) {
+                console.error('Error reading Excel file:', error);
+                showError('Error reading file. Please ensure it\'s a valid Excel format.');
+                if (nameElem.id === 'projectsFileName') {
+                    projectsData = [];
+                } else {
+                    bepData = [];
+                }
+                nameElem.classList.add('hidden');
+                nameElem.textContent = '';
+                // Clear the file input element visually as well
+                if (nameElem.id === 'projectsFileName') {
+                    projectsFileInput.value = '';
+                } else {
+                    bepFileInput.value = '';
+                }
+            } finally {
+                processingMessage.classList.add('hidden');
+                runAuditBtn.disabled = false;
+            }
+        }
+
+        function runAudit() {
+            const tolerance = parseFloat(toleranceInput.value);
+
+            if (projectsData.length === 0 || bepData.length === 0) {
+                showError('Please upload both the Project Coordinates and BEP Coordinates files.');
+                auditResults = []; // Clear previous results
+                renderResults(); // Update display to show no results
+                return;
+            }
+
+            // Create a map for quick BEP lookup by project name
+            const bepMap = new Map();
+            bepData.forEach(item => {
+                if (item['Project Name']) { // Ensure Project Name exists for mapping
+                    bepMap.set(String(item['Project Name']).trim(), item);
+                }
+            });
+
+            auditResults = projectsData.map(projectRow => {
+                const projectName = projectRow['Project Name'] ? String(projectRow['Project Name']).trim() : 'Unnamed Project';
+                const bepRow = bepMap.get(projectName);
+
+                const projX = getCoordinateValue(projectRow, 'X');
+                const projY = getCoordinateValue(projectRow, 'Y');
+                const projZ = getCoordinateValue(projectRow, 'Z');
+
+                const result = {
+                    projectName: projectName,
+                    projectCoords: { x: projX, y: projY, z: projZ },
+                    bepCoords: { x: NaN, y: NaN, z: NaN }, // Default to NaN
+                    matches: { x: false, y: false, z: false, overall: false },
+                    deviations: { x: NaN, y: NaN, z: NaN },
+                    missingBep: false // Flag for missing BEP entry
+                };
+
+                if (bepRow) {
+                    const bepX = getCoordinateValue(bepRow, 'X');
+                    const bepY = getCoordinateValue(bepRow, 'Y');
+                    const bepZ = getCoordinateValue(bepRow, 'Z');
+
+                    result.bepCoords = { x: bepX, y: bepY, z: bepZ };
+
+                    // Only compare if both project and BEP coordinates are valid numbers
+                    result.matches.x = !isNaN(projX) && !isNaN(bepX) && Math.abs(projX - bepX) <= tolerance;
+                    result.matches.y = !isNaN(projY) && !isNaN(bepY) && Math.abs(projY - bepY) <= tolerance;
+                    result.matches.z = !isNaN(projZ) && !isNaN(bepZ) && Math.abs(projZ - bepZ) <= tolerance;
+                    
+                    result.matches.overall = result.matches.x && result.matches.y && result.matches.z;
+
+                    result.deviations.x = !isNaN(projX) && !isNaN(bepX) ? Math.abs(projX - bepX) : NaN;
+                    result.deviations.y = !isNaN(projY) && !isNaN(bepY) ? Math.abs(projY - bepY) : NaN;
+                    result.deviations.z = !isNaN(projZ) && !isNaN(bepZ) ? Math.abs(projZ - bepZ) : NaN;
+
+                } else {
+                    result.missingBep = true;
+                    result.matches.overall = false; // A project without a BEP entry fails the audit
+                }
+
+                return result;
+            });
+
+            renderResults();
+        }
+
+        function renderResults() {
+            // Update summary
+            const totalProjects = auditResults.length;
+            const passingProjects = auditResults.filter(r => r.matches.overall).length;
+            const failingProjects = totalProjects - passingProjects;
+
+            totalProjectsDiv.textContent = totalProjects;
+            passingProjectsDiv.textContent = passingProjects;
+            failingProjectsDiv.textContent = failingProjects;
+
+            if (totalProjects > 0) {
+                summarySection.classList.remove('hidden');
+                exportResultsBtn.classList.remove('hidden');
+                exportPdfBtn.classList.remove('hidden'); // Show PDF export button
+                renderChart(passingProjects, failingProjects);
+            } else {
+                summarySection.classList.add('hidden');
+                exportResultsBtn.classList.add('hidden');
+                exportPdfBtn.classList.add('hidden'); // Hide PDF export button
+                if (auditChart) {
+                    auditChart.destroy();
+                }
+            }
+
+            // Update detailed table
+            auditResultsTableBody.innerHTML = '';
+            if (auditResults.length > 0) {
+                detailedResultsSection.classList.remove('hidden');
+                auditResults.forEach(result => {
+                    const row = document.createElement('tr');
+                    // Set row class based on overall status or missing BEP
+                    let rowBgClass = '';
+                    if (result.missingBep) {
+                        rowBgClass = 'bg-yellow-50'; // Highlight if BEP is missing
+                    } else {
+                        rowBgClass = result.matches.overall ? 'bg-green-50' : 'bg-red-50';
+                    }
+                    row.className = rowBgClass;
+                    
+                    const formatCoord = (coord) => isNaN(coord) ? 'N/A' : coord.toFixed(3);
+                    const renderStatusIcon = (match) => match ? `<div class="text-green-600">${checkCircleSVG}</div>` : `<div class="text-red-600">${xCircleSVG}</div>`;
+                    const renderNAIcon = () => `<div class="text-gray-400">N/A</div>`; // Icon for N/A cases
+
+                    row.innerHTML = `
+                        <td class="px-4 py-2 text-sm text-gray-900 font-medium border-r border-gray-200">${result.projectName}</td>
+                        <td class="px-4 py-2 text-sm text-gray-900">${formatCoord(result.projectCoords.x)}</td>
+                        <td class="px-4 py-2 text-sm text-gray-900">${formatCoord(result.bepCoords.x)}</td>
+                        <td class="px-4 py-2 border-r border-gray-200">
+                            ${result.missingBep || isNaN(result.projectCoords.x) || isNaN(result.bepCoords.x) ? renderNAIcon() : renderStatusIcon(result.matches.x)}
+                        </td>
+                        <td class="px-4 py-2 text-sm text-gray-900 bg-gray-100 border-l border-gray-200">${formatCoord(result.projectCoords.y)}</td>
+                        <td class="px-4 py-2 text-sm text-gray-900 bg-gray-100">${formatCoord(result.bepCoords.y)}</td>
+                        <td class="px-4 py-2 bg-gray-100 border-r border-gray-200">
+                            ${result.missingBep || isNaN(result.projectCoords.y) || isNaN(result.bepCoords.y) ? renderNAIcon() : renderStatusIcon(result.matches.y)}
+                        </td>
+                        <td class="px-4 py-2 text-sm text-gray-900 bg-gray-50 border-l border-gray-200">${formatCoord(result.projectCoords.z)}</td>
+                        <td class="px-4 py-2 text-sm text-gray-900 bg-gray-50">${formatCoord(result.bepCoords.z)}</td>
+                        <td class="px-4 py-2 bg-gray-50 border-r border-gray-200">
+                            ${result.missingBep || isNaN(result.projectCoords.z) || isNaN(result.bepCoords.z) ? renderNAIcon() : renderStatusIcon(result.matches.z)}
+                        </td>
+                        <td class="px-4 py-2">
+                            <span class="px-2 py-1 text-xs font-semibold rounded-full ${result.missingBep ? 'bg-yellow-100 text-yellow-800' : (result.matches.overall ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800')}">
+                                ${result.missingBep ? 'MISSING BEP' : (result.matches.overall ? 'PASS' : 'FAIL')}
+                            </span>
+                        </td>
+                    `;
+                    auditResultsTableBody.appendChild(row);
+                });
+            } else {
+                detailedResultsSection.classList.add('hidden');
+            }
+        }
+
+        function renderChart(passCount, failCount) {
+            // Destroy existing chart if it exists
+            if (auditChart) {
+                auditChart.destroy();
+            }
+
+            const data = {
+                labels: ['Passed', 'Failed'],
+                datasets: [{
+                    data: [passCount, failCount],
+                    backgroundColor: ['#10B981', '#EF4444'], // green-500, red-500
+                    hoverBackgroundColor: ['#059669', '#DC2626'],
+                }]
+            };
+
+            const options = {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '70%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            font: {
+                                size: 14,
+                                weight: 'bold'
+                            }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const label = context.label || '';
+                                const value = context.parsed;
+                                const total = passCount + failCount;
+                                const percentage = total > 0 ? ((value / total) * 100).toFixed(1) + '%' : '0%';
+                                return `${label}: ${value} (${percentage})`;
+                            }
+                        }
+                    },
+                    datalabels: { // Datalabels configuration for showing count and percentage on chart
+                        color: '#fff', // White color for text
+                        font: {
+                            weight: 'bold',
+                            size: 16 // Increased font size
+                        },
+                        formatter: (value, context) => {
+                            const total = context.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                            const percentage = total > 0 ? (value / total * 100).toFixed(1) + '%' : '0%';
+                            return `${value}\n(${percentage})`; // Shows count and percentage, new line for readability
+                        },
+                        backgroundColor: (context) => context.dataset.backgroundColor[context.dataIndex], // Background color based on segment
+                        borderRadius: 4, // Rounded corners for the background
+                        padding: 6, // Padding around the text
+                        anchor: 'end', // Anchor the label at the end of the arc
+                        align: 'end', // Align the label to the end of the anchor point (pushes it outwards)
+                        offset: 10, // Offset from the chart edge
+                        textAlign: 'center', // Center the text within its background box
+                        color: 'white', // Ensure text color is white for visibility
+                        textShadowBlur: 2, // Optional: for better contrast
+                        textShadowColor: 'rgba(0,0,0,0.5)', // Optional: for better contrast
+                    }
+                }
+            };
+
+            auditChart = new Chart(auditChartCanvas, {
+                type: 'doughnut',
+                data: data,
+                options: options
+            });
+        }
+
+        async function exportPdfResults() {
+            if (auditResults.length === 0) {
+                showError('No results to export to PDF.');
+                return;
+            }
+
+            // Temporarily show message that PDF is being generated
+            processingMessage.textContent = 'Generating PDF... This may take a moment.';
+            processingMessage.classList.remove('hidden');
+            exportPdfBtn.disabled = true; // Disable button during export
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'pt', 'letter'); // 'p' for portrait, 'pt' for points, 'letter' for page size
+
+            // Capture the summary section
+            const summaryCanvas = await html2canvas(summarySection, { scale: 2 });
+            const summaryImgData = summaryCanvas.toDataURL('image/png');
+            const summaryImgProps = doc.getImageProperties(summaryImgData);
+            const summaryPdfWidth = doc.internal.pageSize.getWidth() - 40; // Subtract margins
+            const summaryPdfHeight = (summaryImgProps.height * summaryPdfWidth) / summaryImgProps.width;
+
+            doc.addImage(summaryImgData, 'PNG', 20, 20, summaryPdfWidth, summaryPdfHeight);
+
+            // Capture the detailed results table
+            // Ensure the table is fully rendered before capturing
+            const detailedTable = document.getElementById('detailedResultsSection');
+            const tableCanvas = await html2canvas(detailedTable, { scale: 2 });
+            const tableImgData = tableCanvas.toDataURL('image/png');
+            const tableImgProps = doc.getImageProperties(tableImgData);
+            const tablePdfWidth = doc.internal.pageSize.getWidth() - 40; // Subtract margins
+            const tablePdfHeight = (tableImgProps.height * tablePdfWidth) / tableImgProps.width;
+
+            // Add a new page if the table won't fit below the summary
+            let yOffset = 20 + summaryPdfHeight + 20; // Start below summary + padding
+            if (yOffset + tablePdfHeight > doc.internal.pageSize.getHeight() - 20) {
+                doc.addPage();
+                yOffset = 20; // Reset Y for new page
+            }
+            doc.addImage(tableImgData, 'PNG', 20, yOffset, tablePdfWidth, tablePdfHeight);
+
+            doc.save('BIM_Coordinate_Audit_Report.pdf');
+
+            // Hide processing message and re-enable button
+            processingMessage.classList.add('hidden');
+            exportPdfBtn.disabled = false;
+        }
+
+        function exportResults() {
+            if (auditResults.length === 0) {
+                showError('No results to export.');
+                return;
+            }
+
+            const exportData = auditResults.map(result => ({
+                'Project Name': result.projectName,
+                'Project X': isNaN(result.projectCoords.x) ? 'N/A' : result.projectCoords.x.toFixed(3),
+                'BEP X': isNaN(result.bepCoords.x) ? 'N/A' : result.bepCoords.x.toFixed(3),
+                'X Match': result.missingBep || isNaN(result.projectCoords.x) || isNaN(result.bepCoords.x) ? 'N/A' : (result.matches.x ? 'PASS' : 'FAIL'),
+                'X Deviation': isNaN(result.deviations.x) ? 'N/A' : result.deviations.x.toFixed(6),
+                'Project Y': isNaN(result.projectCoords.y) ? 'N/A' : result.projectCoords.y.toFixed(3),
+                'BEP Y': isNaN(result.bepCoords.y) ? 'N/A' : result.bepCoords.y.toFixed(3),
+                'Y Match': result.missingBep || isNaN(result.projectCoords.y) || isNaN(result.bepCoords.y) ? 'N/A' : (result.matches.y ? 'PASS' : 'FAIL'),
+                'Y Deviation': isNaN(result.deviations.y) ? 'N/A' : result.deviations.y.toFixed(6),
+                'Project Z': isNaN(result.projectCoords.z) ? 'N/A' : result.projectCoords.z.toFixed(3),
+                'BEP Z': isNaN(result.bepCoords.z) ? 'N/A' : result.bepCoords.z.toFixed(3),
+                'Z Match': result.missingBep || isNaN(result.projectCoords.z) || isNaN(result.bepCoords.z) ? 'N/A' : (result.matches.z ? 'PASS' : 'FAIL'),
+                'Z Deviation': isNaN(result.deviations.z) ? 'N/A' : result.deviations.z.toFixed(6),
+                'Overall Status': result.missingBep ? 'MISSING BEP' : (result.matches.overall ? 'PASS' : 'FAIL')
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(exportData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'BIM_Coordinate_Audit_Results');
+            XLSX.writeFile(wb, 'BIM_Coordinate_Audit_Results.xlsx');
+        }
+
+        function clearAll() {
+            projectsData = [];
+            bepData = [];
+            auditResults = [];
+            
+            projectsFileInput.value = '';
+            bepFileInput.value = '';
+            projectsFileName.classList.add('hidden');
+            bepFileName.classList.add('hidden');
+            projectsFileName.textContent = '';
+            bepFileName.textContent = '';
+            processingMessage.classList.add('hidden');
+            errorDiv.classList.add('hidden');
+            toleranceInput.value = '0.001';
+
+            renderResults();
+            runAuditBtn.disabled = false;
+        }
+
+        function showError(message) {
+            errorDiv.textContent = message;
+            errorDiv.classList.remove('hidden');
+            setTimeout(() => {
+                errorDiv.classList.add('hidden');
+            }, 5000); // Hide after 5 seconds
+        }
+
+        // Event Listeners
+        projectsFileInput.addEventListener('change', (e) => processFile(e.target.files[0], projectsData, projectsFileName));
+        bepFileInput.addEventListener('change', (e) => processFile(e.target.files[0], bepData, bepFileName));
+        runAuditBtn.addEventListener('click', runAudit);
+        exportResultsBtn.addEventListener('click', exportResults);
+        exportPdfBtn.addEventListener('click', exportPdfResults); // New event listener for PDF export
+        clearAllBtn.addEventListener('click', clearAll);
+
+        // Initial state
+        renderResults();
+    </script>
+</body>
+</html>
